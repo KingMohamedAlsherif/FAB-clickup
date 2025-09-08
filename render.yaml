@@ -1,0 +1,23 @@
+# Render deployment configuration
+# https://render.com/docs/yaml-spec
+
+services:
+  - type: web
+    name: clickup-mcp-bridge
+    env: python
+    plan: free  # Change to 'starter' or higher for production
+    buildCommand: "pip install --upgrade pip && pip install -r requirements.txt"
+    startCommand: "python -m uvicorn main_remote:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: SERVER_URL
+        value: https://clickup-mcp-1.onrender.com
+      - key: TRANSPORT_TYPE
+        value: sse
+      - key: AUTH_TOKEN
+        value: ""
+      - key: ANTHROPIC_API_KEY
+        sync: false  # This will be set manually in Render dashboard
+    healthCheckPath: /health
+    # Autoscaling configuration (optional)
+    # autoDeploy: true
+    # region: oregon  # Choose region closest to your users

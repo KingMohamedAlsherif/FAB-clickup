@@ -1,0 +1,323 @@
+openapi: 3.0.3
+info:
+  title: MCP Client API
+  description: |
+    A FastAPI service that provides REST endpoints to interact with Model Context Protocol (MCP) servers.
+    This API enables AI agents to access MCP tools through simple HTTP requests.
+    
+    ## Features
+    - Connect to remote MCP servers via SSE, HTTP, or local stdio
+    - AI-powered query processing using Claude AI
+    - Tool discovery and execution
+    - Conversation logging and management
+    
+    ## Integration
+    Perfect for integrating MCP capabilities into your AI agents through REST APIs.
+  version: 1.0.0
+  contact:
+    name: MCP Client API
+    url: https://github.com/Ahmedalshafy/fastapi-mcp-bridge
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://fastapi-mcp-bridge-production.up.railway.app
+    description: Production server on Railway
+  - url: http://localhost:8080
+    description: Local development server
+  - url: http://localhost:8000
+    description: Alternative local server
+
+paths:
+  /query:
+    post:
+      summary: Process AI Query
+      description: |
+        Send a natural language query to the AI agent. The agent will:
+        1. Analyze the query using Claude AI
+        2. Determine if MCP tools are needed
+        3. Execute relevant tool calls automatically
+        4. Return a complete conversational response
+      operationId: processQuery
+      tags:
+        - AI Agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+            examples:
+              programming_question:
+                summary: Programming Question
+                value:
+                  query: "How do I implement authentication in Next.js?"
+              library_docs:
+                summary: Library Documentation
+                value:
+                  query: "Show me the latest React hooks documentation"
+              general_help:
+                summary: General Help
+                value:
+                  query: "What's the best way to handle errors in JavaScript?"
+      responses:
+        '200':
+          description: Query processed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResponse'
+              examples:
+                successful_response:
+                  summary: Successful AI Response
+                  value:
+                    messages:
+                      - role: "user"
+                        content: "How do I use React hooks?"
+                      - role: "assistant"
+                        content: "I'll help you understand React hooks..."
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                api_key_error:
+                  summary: API Key Error
+                  value:
+                    detail: "Error calling LLM: Invalid API key"
+                connection_error:
+                  summary: MCP Connection Error
+                  value:
+                    detail: "Failed to connect to MCP server"
+
+  /tools:
+    get:
+      summary: List Available Tools
+      description: |
+        Retrieve all available MCP tools from the connected server.
+        Returns tool metadata including names, descriptions, and input schemas.
+      operationId: getTools
+      tags:
+        - Tools
+      responses:
+        '200':
+          description: List of available tools
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolsResponse'
+              examples:
+                context7_tools:
+                  summary: Context7 MCP Tools
+                  value:
+                    tools:
+                      - name: "resolve-library-id"
+                        description: "Resolve a library name to a Context7-compatible ID"
+                        input_schema:
+                          type: "object"
+                          properties:
+                            libraryName:
+                              type: "string"
+                              description: "Name of the library to resolve"
+                          required: ["libraryName"]
+                      - name: "get-library-docs"
+                        description: "Get documentation for a specific library"
+                        input_schema:
+                          type: "object"
+                          properties:
+                            context7CompatibleLibraryID:
+                              type: "string"
+                              description: "Library ID from resolve-library-id"
+                          required: ["context7CompatibleLibraryID"]
+        '500':
+          description: Error retrieving tools
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /server-info:
+    get:
+      summary: Get Server Information
+      description: |
+        Get information about the current MCP server connection status,
+        transport type, and number of available tools.
+      operationId: getServerInfo
+      tags:
+        - Server
+      responses:
+        '200':
+          description: Server information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerInfoResponse'
+              examples:
+                connected_sse:
+                  summary: Connected via SSE
+                  value:
+                    transport_type: "sse"
+                    connected: true
+                    tools_count: 2
+                connected_stdio:
+                  summary: Connected via stdio
+                  value:
+                    transport_type: "stdio"
+                    connected: true
+                    tools_count: 5
+        '500':
+          description: Error retrieving server information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    QueryRequest:
+      type: object
+      required:
+        - query
+      properties:
+        query:
+          type: string
+          description: Natural language query to process
+          example: "How do I implement authentication in Next.js?"
+          minLength: 1
+          maxLength: 10000
+
+    QueryResponse:
+      type: object
+      required:
+        - messages
+      properties:
+        messages:
+          type: array
+          description: Conversation messages including user query, AI responses, and tool results
+          items:
+            $ref: '#/components/schemas/Message'
+
+    Message:
+      type: object
+      required:
+        - role
+        - content
+      properties:
+        role:
+          type: string
+          enum: ["user", "assistant"]
+          description: The role of the message sender
+        content:
+          oneOf:
+            - type: string
+              description: Text content of the message
+            - type: array
+              description: Structured content with tool calls/results
+              items:
+                $ref: '#/components/schemas/ContentItem'
+
+    ContentItem:
+      type: object
+      description: Individual content item in structured messages
+      properties:
+        type:
+          type: string
+          enum: ["text", "tool_use", "tool_result"]
+        text:
+          type: string
+          description: Text content (for text type)
+        name:
+          type: string
+          description: Tool name (for tool_use type)
+        input:
+          type: object
+          description: Tool input parameters (for tool_use type)
+        tool_use_id:
+          type: string
+          description: ID of the tool call (for tool_result type)
+        content:
+          description: Tool result content (for tool_result type)
+
+    ToolsResponse:
+      type: object
+      required:
+        - tools
+      properties:
+        tools:
+          type: array
+          description: List of available MCP tools
+          items:
+            $ref: '#/components/schemas/Tool'
+
+    Tool:
+      type: object
+      required:
+        - name
+        - description
+        - input_schema
+      properties:
+        name:
+          type: string
+          description: Name of the tool
+          example: "resolve-library-id"
+        description:
+          type: string
+          description: Human-readable description of what the tool does
+          example: "Resolve a library name to a Context7-compatible ID"
+        input_schema:
+          type: object
+          description: JSON schema defining the tool's input parameters
+          example:
+            type: "object"
+            properties:
+              libraryName:
+                type: "string"
+                description: "Name of the library to resolve"
+            required: ["libraryName"]
+
+    ServerInfoResponse:
+      type: object
+      required:
+        - transport_type
+        - connected
+        - tools_count
+      properties:
+        transport_type:
+          type: string
+          enum: ["stdio", "streamable_http", "sse"]
+          description: Type of transport used to connect to MCP server
+          example: "sse"
+        connected:
+          type: boolean
+          description: Whether the client is currently connected to the MCP server
+          example: true
+        tools_count:
+          type: integer
+          description: Number of tools available from the connected MCP server
+          example: 2
+          minimum: 0
+
+    ErrorResponse:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: string
+          description: Error message describing what went wrong
+          example: "Failed to connect to MCP server"
+
+tags:
+  - name: AI Agent
+    description: AI-powered query processing and conversation management
+  - name: Tools
+    description: MCP tool discovery and metadata
+  - name: Server
+    description: MCP server connection and status information
+
+externalDocs:
+  description: Model Context Protocol Documentation
+  url: https://spec.modelcontextprotocol.io/

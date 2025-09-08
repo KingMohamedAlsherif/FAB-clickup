@@ -1,0 +1,12 @@
+# Railway deployment configuration
+[build]
+  command = "pip install --upgrade pip && pip install -r requirements.txt"
+
+[deploy]
+  startCommand = "python -m uvicorn main_remote:app --host 0.0.0.0 --port $PORT"
+  
+[env]
+  ANTHROPIC_API_KEY = "$ANTHROPIC_API_KEY"
+  SERVER_URL = "https://czlonkowskin8n-mcp-railwaylatest-production-4a30.up.railway.app/mcp"
+  TRANSPORT_TYPE = "streamable_http"
+  AUTH_TOKEN = "$AUTH_TOKEN"
